@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SectionType } from '@/core/types'
+import type { GuideState, SectionType } from '@/core/types'
 import { startCandidates, type StartCandidate, type StartInput } from '@/core/start'
 import { library } from '@/data/library'
 import type { PagePlan } from '@/state/jevPage'
-import { wordsCandidates } from '@/lib/startFromText'
+import { firstWordsDraft } from '@/lib/startFromText'
+import type { StartAction } from '@/core/jev/startMaterial'
 import { SkinPreview } from '@/ui/skins/SkinPreview'
 
 const HEIGHT = 620
@@ -24,17 +25,17 @@ interface Layer {
  * Two pages stacked: the new one draws under cover and fades in over the old, so a change never flashes. It scrolls to
  * what just changed and says why underneath.
  */
-export function LivePreview({ input, plan, focus, lines, reading }: { input: StartInput; plan?: PagePlan; focus?: SectionType | null; lines: string[]; reading?: boolean }) {
+export function LivePreview({ input, plan, actions, guide, photos, focus, lines, reading }: { input: StartInput; plan?: PagePlan; actions?: StartAction[]; guide?: GuideState; photos?: readonly string[]; focus?: SectionType | null; lines: string[]; reading?: boolean }) {
   const [layers, setLayers] = useState<Layer[]>([])
   const count = useRef(0)
   const timers = useRef<number[]>([])
-  const key = JSON.stringify([input, plan?.lines.length ?? 0])
+  const key = JSON.stringify(input)
 
   useEffect(() => {
     const t = window.setTimeout(() => {
       let start: StartCandidate | undefined
       try {
-        start = plan ? wordsCandidates(input, plan)[0] : startCandidates(input, library, 1)[0]
+        start = plan ? firstWordsDraft(input, plan, { actions, guide, photos }) : startCandidates(input, library, 1)[0]
       } catch {
         return
       }
@@ -48,7 +49,7 @@ export function LivePreview({ input, plan, focus, lines, reading }: { input: Sta
     }, SETTLE)
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [key, plan, actions, guide, photos])
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
 
   return (

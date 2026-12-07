@@ -17,13 +17,14 @@ import {
   Star,
   Users,
 } from 'lucide-react'
-import type { Clip, SectionType, Slot } from '@/core/types'
+import type { Clip, SectionType } from '@/core/types'
 import { DEFAULT_KEEP } from '@/core/types'
 import { useStore } from '@/state/store'
 import { frameStateFor, usePageStyle, useResolvedGuide } from '@/state/derived'
 import { ClipFrame } from '@/frame/ClipFrame'
 
 const PAGE_W = 1280
+type PreviewSlot = Parameters<typeof frameStateFor>[1]
 
 /** One small, recognisable mark per section type, for pickers and menus. */
 export const TYPE_ICON: Record<SectionType, typeof Star> = {
@@ -84,13 +85,16 @@ export const Preview = memo(function Preview({
   height,
   scroller,
   className = '',
+  fit = false,
 }: {
   clip: Clip
-  slot?: Pick<Slot, 'keep' | 'words' | 'edits'> | null
+  slot?: PreviewSlot
   width: number
   height: number
   scroller?: RefObject<HTMLElement | null>
   className?: string
+  /** Fit the complete section when someone is comparing its entire composition. */
+  fit?: boolean
 }) {
   const [box, near] = useNear<HTMLDivElement>(scroller, !!scroller)
   const mode = useStore((s) => s.ui.mode)
@@ -99,7 +103,7 @@ export const Preview = memo(function Preview({
   const bg = own ? guide.tokens['color.bg'] : clip.tokens['color.bg']
   const ink = own ? guide.tokens['color.text'] : clip.tokens['color.text']
   const [h, setH] = useState(0)
-  const scale = width / PAGE_W
+  const scale = Math.min(width / PAGE_W, fit && h ? height / h : Infinity)
   const shown = h * scale
   const tall = shown > height
   const top = h && !tall ? (height - shown) / 2 : 0
@@ -111,7 +115,7 @@ export const Preview = memo(function Preview({
         <div className="pointer-events-none absolute inset-0" style={{ maskImage: fade, WebkitMaskImage: fade }}>
           <div
             className="absolute left-0 origin-top-left transition-opacity duration-300"
-            style={{ top, width: PAGE_W, transform: `scale(${scale})`, opacity: h ? 1 : 0, transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)' }}
+            style={{ top, left: fit ? Math.max(0, (width - PAGE_W * scale) / 2) : 0, width: PAGE_W, transform: `scale(${scale})`, opacity: h ? 1 : 0, transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)' }}
           >
             <Frame clip={clip} slot={slot} onHeight={setH} />
           </div>
@@ -122,7 +126,7 @@ export const Preview = memo(function Preview({
 })
 
 /** The live frame itself, apart so the box can show its skeleton before any of the frame's work is done. */
-function Frame({ clip, slot, onHeight }: { clip: Clip; slot?: Pick<Slot, 'keep' | 'words' | 'edits'> | null; onHeight: (h: number) => void }) {
+function Frame({ clip, slot, onHeight }: { clip: Clip; slot?: PreviewSlot; onHeight: (h: number) => void }) {
   const mode = useStore((s) => s.ui.mode)
   const content = useStore((s) => s.content)
   const guide = useResolvedGuide()

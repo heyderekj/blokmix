@@ -147,9 +147,14 @@ async function videoStill(file: Blob): Promise<{ width: number; height: number; 
   }
 }
 
+interface ImageUploadOptions {
+  /** During guided start there is no new mix to send the photo to yet. */
+  localOnly?: boolean
+}
+
 /** Downscale and store an image file; resolves to its asset id. */
-export async function addImage(file: Blob, name = 'image'): Promise<Asset> {
-  if (file.type === 'image/svg+xml' || name.toLowerCase().endsWith('.svg')) return addSvg(await file.text(), name)
+export async function addImage(file: Blob, name = 'image', options: ImageUploadOptions = {}): Promise<Asset> {
+  if (file.type === 'image/svg+xml' || name.toLowerCase().endsWith('.svg')) return addSvg(await file.text(), name, options)
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
   const w = Math.round(bitmap.width * scale)
@@ -162,18 +167,18 @@ export async function addImage(file: Blob, name = 'image'): Promise<Asset> {
   const asset: Asset = { id: `img_${Math.random().toString(36).slice(2, 10)}`, name, kind: 'image', dataUrl, width: w, height: h, addedAt: Date.now() }
   await tx('readwrite', (s) => s.put(asset))
   useAssets.setState((st) => ({ assets: { ...st.assets, [asset.id]: asset } }))
-  void sendUp(asset)
+  if (!options.localOnly) void sendUp(asset)
   return asset
 }
 
 /** Keep an SVG as a vector: cleaned, sized from its own width, height or viewBox. */
-export async function addSvg(text: string, name = 'image.svg'): Promise<Asset> {
+export async function addSvg(text: string, name = 'image.svg', options: ImageUploadOptions = {}): Promise<Asset> {
   const clean = cleanSvg(text)
   if (!clean) throw new Error('That SVG can’t be read, or it’s over 2 MB')
   const asset: Asset = { id: `img_${Math.random().toString(36).slice(2, 10)}`, name, kind: 'image', dataUrl: svgDataUrl(clean.svg), mime: 'image/svg+xml', width: clean.width, height: clean.height, addedAt: Date.now() }
   await tx('readwrite', (s) => s.put(asset))
   useAssets.setState((st) => ({ assets: { ...st.assets, [asset.id]: asset } }))
-  void sendUp(asset)
+  if (!options.localOnly) void sendUp(asset)
   return asset
 }
 

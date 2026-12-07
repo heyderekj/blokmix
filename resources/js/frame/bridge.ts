@@ -18,6 +18,8 @@ export interface FrameRect {
   r?: number
   /** The selected block's type size in px, when it's the selection's box. */
   font?: number
+  /** Column gap in frame pixels, for a section grid. */
+  gridGap?: number
 }
 
 /** What a frame in edit mode reports about its blocks. */
@@ -49,7 +51,7 @@ export interface BlockEvent {
   /** An item picked up by pressing on it and moving (frame px), then where the pointer goes, then let go. */
   dragItem?: { id: string; x: number; y: number }
   dragMove?: { x: number; y: number }
-  dragEnd?: boolean
+  dragEnd?: 'drop' | 'cancel'
   /** Rects of the blocks the parent asked to track (for pins). */
   rects?: Record<string, FrameRect>
 }

@@ -1,11 +1,13 @@
 import { RecipeControls } from '../drafts/SharedRecipes'
 import { Alternatives } from '../shell/Alternatives'
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUpRight, ChevronDown, MoveHorizontal, PaintBucket, UnfoldVertical, Eye, ChevronLeft, ChevronRight, GripVertical, Link2, Palette, Plus, Sparkles, Trash2, Type, Undo2 } from 'lucide-react'
 import type { Slot, TokenGroup } from '@/core/types'
 import { TOKEN_GROUPS } from '@/core/types'
 import { TYPE_LABEL } from '@/core/content'
+import { gridRemixes } from '@/core/gridRemix'
+import { CARD_H, CARD_W, Preview } from '../shell/Preview'
 import { GROUP_LABEL, primaryFamily } from '@/core/tokens'
 import { library, slotClip } from '@/data/library'
 import { Switch } from '../panels/parts'
@@ -32,7 +34,7 @@ import { LockGlyph } from './LockGlyph'
 import { useEscape } from '../shell/keys'
 import { BAR_GAP, BAR_SURFACE } from './bar'
 
-type Tab = 'style' | 'source' | 'spacing'
+type Tab = 'style' | 'source' | 'spacing' | 'remix'
 
 const TABS: { id: Tab; label: string; icon: typeof Type }[] = [
   { id: 'style', label: 'Style', icon: Palette },
@@ -64,6 +66,10 @@ export function SectionPill({
   const clip = library.clips[slot.clipId]
   const source = library.sources[clip?.sourceId ?? '']
   const sheet = useStore((s) => s.ui.sheet)
+  const unified = useStore((s) => s.ui.mode === 'unified')
+  const remixes = useMemo(() => focused && unified && clip?.blocks.some((b) => b.gridSpan !== undefined)
+    ? gridRemixes(slot, slotClip(slot).blocks)
+    : [], [focused, unified, clip, slot])
   // The shared nav and footer: on how many pages (0 when the section is a page's own).
   const sharedOn = useStore((s) => {
     const kind = s.site.shared.nav?.id === slot.id ? 'nav' : s.site.shared.footer?.id === slot.id ? 'footer' : null
@@ -105,7 +111,7 @@ export function SectionPill({
   useEscape(focused && layoutsOpen, () => useDockLayouts.setState({ slotId: null }))
   // Picking a block in it folds the section's own width and spacing.
   useEffect(() => {
-    if (!own && tab === 'spacing') setTab(null)
+    if (!own && (tab === 'spacing' || tab === 'remix')) setTab(null)
   }, [own, tab])
 
   if (!clip) return null
@@ -168,6 +174,20 @@ export function SectionPill({
               ) : null}
             </div>
             {total > 1 && <LayoutStepper slotId={slot.id} pos={pos} total={total} captured={clip.origin !== 'layout'} prev={slot.prevClipId && slot.prevClipId !== slot.clipId && library.clips[slot.prevClipId]?.type === slot.type ? slot.prevClipId : undefined} />}
+            {own && remixes.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={tab === 'remix'}
+                onClick={() => {
+                  st().setUi({ sheet: 'none' })
+                  if (styling) setStylePanel(false)
+                  setTab(tab === 'remix' ? null : 'remix')
+                }}
+                className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${tab === 'remix' ? 'bg-zinc-900 text-white' : 'bg-key-soft text-key-ink hover:brightness-95'}`}
+              >
+                <Sparkles size={14} aria-hidden /> Remix
+              </button>
+            )}
             {own && (
               <>
                 <span className="mx-1 h-4 w-px shrink-0 bg-zinc-950/[0.08]" aria-hidden />
@@ -247,6 +267,7 @@ export function SectionPill({
             {focused && tab && (
               <motion.div
                 key={tab}
+                data-bar-wide={tab === 'remix' || undefined}
                 layout="position"
                 initial={{ opacity: 0 }}
                 animate={{
@@ -255,8 +276,30 @@ export function SectionPill({
                 }}
                 exit={{ opacity: 0, transition: { duration: 0.06 } }}
                 className="bg-well p-3"
+                style={tab === 'remix' ? { width: Math.min(720, window.innerWidth - 48) } : undefined}
               >
                 {tab === 'source' && <SourceTab slot={slot} />}
+                {tab === 'remix' && (
+                  <div role="group" aria-label="Section remixes" className="thin-scroll flex gap-2.5 overflow-x-auto pb-1" data-scroll-ok>
+                    {remixes.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-label={`Apply ${option.title.toLowerCase()}`}
+                        onClick={() => {
+                          if (st().remixGrid(slot.id, option.id)) {
+                            setTab(null)
+                            st().showFlash('Remix applied', { undo: true })
+                          }
+                        }}
+                        className="shrink-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-zinc-500"
+                      >
+                        <Preview clip={clip} slot={option.slot} width={CARD_W - 18} height={CARD_H} fit className="rounded-lg ring-1 ring-zinc-950/10" />
+                        <span className="block px-0.5 pt-2 text-[12px] font-semibold text-zinc-800">{option.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {tab === 'spacing' && (
                   <div className="w-[300px]">
                     <SpacingGroup slot={slot} />

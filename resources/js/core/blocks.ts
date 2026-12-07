@@ -1,4 +1,5 @@
 import type { BlockInfo, BlockKind, GroupRole, SectionType } from './types'
+import { isGridSpan, SECTION_GRID_COLUMNS } from './sectionGrid'
 import { BLOCK_KINDS } from './types'
 import { TYPE_LABEL } from './content'
 import { attr, walk, type HEl, type HNode } from './html/parse'
@@ -81,21 +82,25 @@ export function indexBlocks(tree: HNode[], type: SectionType): BlockInfo[] {
   const names = new Map<string, string>() // data-mx-label, e.g. "Plan"
   let nb = 0
   let ng = 0
-  const visit = (nodes: HNode[], parent: BlockInfo | null, around: BlockInfo | null) => {
+  const visit = (nodes: HNode[], parent: BlockInfo | null, around: BlockInfo | null, gridChild = false) => {
     for (const n of nodes) {
       if (n.t !== 'el') continue
       const kind = attr(n, 'data-mx-block')
+      const sectionGrid = attr(n, 'data-section-grid') !== undefined
+      const span = Number(attr(n, 'data-grid-span'))
+      const gridSpan = gridChild ? (isGridSpan(span) ? span : SECTION_GRID_COLUMNS) : undefined
       const group = isKind(kind) ? undefined : groupName(n)
       if (group) {
         const own = attr(n, 'data-mx-b')
         const g: BlockInfo = { id: own ?? `g${ng}`, kind: 'group', parent: parent?.id ?? null, children: [], label: '' }
         if (!own) ng++
         if (around?.kind === 'group') g.group = around.id
+        if (gridSpan !== undefined) g.gridSpan = gridSpan
         const role = ROLE_OF[group]
         if (role) g.role = role
         out.push(g)
         names.set(g.id, group)
-        visit(n.kids, parent, g)
+        visit(n.kids, parent, g, sectionGrid)
       } else if (isKind(kind)) {
         // A block a layout gave its own id (data-mx-b="l1", added after people had changed it) takes no number, so the
         // blocks after it keep theirs.
@@ -103,6 +108,7 @@ export function indexBlocks(tree: HNode[], type: SectionType): BlockInfo[] {
         const b: BlockInfo = { id: own ?? `b${nb}`, kind, parent: parent?.id ?? null, children: [], label: '' }
         if (!own) nb++
         if (around?.kind === 'group') b.group = around.id
+        if (gridSpan !== undefined) b.gridSpan = gridSpan
         const field = COMPOSITE.has(kind) ? undefined : firstField(n)
         if (field) b.field = field
         if (kind === 'button' && /(^|\s)(secondary|ghost)(\s|$)/.test(attr(n, 'class') ?? '')) b.secondary = true
@@ -120,8 +126,8 @@ export function indexBlocks(tree: HNode[], type: SectionType): BlockInfo[] {
         parent?.children.push(b.id)
         const name = attr(n, 'data-mx-label')
         if (name) names.set(b.id, name)
-        visit(n.kids, b, b)
-      } else visit(n.kids, parent, around)
+        visit(n.kids, b, b, sectionGrid)
+      } else visit(n.kids, parent, around, sectionGrid)
     }
   }
   visit(tree, null, null)

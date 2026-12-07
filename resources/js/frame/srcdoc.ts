@@ -49,7 +49,9 @@ const BRIDGE = `(function () {
       }
       if (l < Infinity) return { x: l, y: t, w: rt - l, h: b - t };
     }
-    return { x: r.left, y: r.top, w: r.width, h: r.height, r: radius(el, r) };
+    var out = { x: r.left, y: r.top, w: r.width, h: r.height, r: radius(el, r) };
+    if (el.hasAttribute('data-section-grid')) out.gridGap = parseFloat(getComputedStyle(el).columnGap) || 0;
+    return out;
   };
   /* The element's own corner (its top-left one), so an outline can hug its shape: px, or a share of its short side. */
   var radius = function (el, r) {
@@ -94,19 +96,22 @@ const BRIDGE = `(function () {
   var press = null, carrying = false, swallow = false;
   function itemOf(el) { for (var n = el; n; n = up(n)) if (n.getAttribute('data-mx-block') === 'item') return n; return null; }
   document.addEventListener('pointerdown', function (e) {
-    if (!editMode || noteMode || editing || e.button !== 0) return;
+    if (!editMode || noteMode || editing || e.button !== 0 || !e.isPrimary) return;
+    swallow = false;
     var it = itemOf(target(e.target)), s = byId(sel);
     /* Not in a list item: the selection itself, when it sits in a group or card (a button in a row), moves among its own. */
     var holder = s && !(it && it.contains(s)) && s.contains(e.target) ? up(s) : null;
     var inGroup = holder && (holder.hasAttribute('data-mx-group') || holder.getAttribute('data-mx-block') === 'card') ? s : null;
     var moving = it && s && it.contains(s) ? it : inGroup;
-    press = moving ? { id: moving.getAttribute('data-mx-b'), x: e.clientX, y: e.clientY } : null;
+    press = moving ? { id: moving.getAttribute('data-mx-b'), x: e.clientX, y: e.clientY, pointer: e.pointerId } : null;
   }, true);
+  document.addEventListener('dragstart', function (e) { if (press) e.preventDefault(); });
   document.addEventListener('pointermove', function (e) {
-    if (!press) return;
+    if (!press || press.pointer !== e.pointerId) return;
     if (!carrying) {
       if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < 5) return;
       carrying = true; swallow = true;
+      document.documentElement.setPointerCapture(e.pointerId);
       document.documentElement.style.userSelect = 'none';
       var ws = getSelection(); if (ws) ws.removeAllRanges();
       if (hoverId) { hoverId = null; post({ hover: null }); }
@@ -115,12 +120,17 @@ const BRIDGE = `(function () {
     e.preventDefault();
     post({ dragMove: { x: e.clientX, y: e.clientY } });
   }, true);
-  function letGo() {
-    if (carrying) { post({ dragEnd: true }); document.documentElement.style.userSelect = ''; }
+  function letGo(e) {
+    if (!press || press.pointer !== e.pointerId) return;
+    if (carrying) {
+      post({ dragEnd: e.type === 'pointerup' ? 'drop' : 'cancel' });
+      document.documentElement.style.userSelect = '';
+    }
     press = null; carrying = false;
   }
   document.addEventListener('pointerup', letGo, true);
   document.addEventListener('pointercancel', letGo, true);
+  document.addEventListener('lostpointercapture', letGo, true);
 
   /* Note mode: click marks a block, drag marks an area. */
   document.addEventListener('pointerdown', function (e) {

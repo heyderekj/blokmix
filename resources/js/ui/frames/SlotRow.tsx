@@ -4,6 +4,8 @@ import { useLayoutPeek } from './peek'
 import { groupOrderOf, moveIn } from '@/core/lists'
 import { pastePicture, placePicture } from '../blocks/placePicture'
 import { SpaceHandle } from './SpaceHandle'
+import { GridGuide, GridResizeHandle, type GridResizePreview } from './GridResizeHandle'
+import { upOf } from '@/core/blocks'
 import { flushSync } from 'react-dom'
 import { GripVertical, Plus, Copy, Minus } from 'lucide-react'
 import type { Slot, TokenSet } from '@/core/types'
@@ -85,6 +87,7 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
   // The slot as shown: with any look you're hovering in a picker applied, uncommitted.
   // While an item is dragged, the section shows the list as it would be with the item dropped where it is now.
   const [sorting, setSorting] = useState<Sorting | null>(null)
+  const [resizing, setResizing] = useState<GridResizePreview | null>(null)
   const live = useMemo(() => {
     let s = withPreview(slot, { slotId: pSlot, blockId: pBlock, patch: pPatch, words: pWords, backdrop: pBackdrop, slider: pSlider, inserts: pInserts })
     // Something in a group: the group in the order it would have with it dropped here.
@@ -97,8 +100,11 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
       } catch {
         /* not movable after all: show it as it is */
       }
+    if (resizing?.clipId === s.clipId) {
+      s = withPreview(s, { slotId: s.id, blockId: resizing.blockId, patch: { gridSpan: resizing.span }, words: null })
+    }
     return s
-  }, [slot, pSlot, pBlock, pPatch, pWords, pBackdrop, pSlider, pInserts, sorting, content])
+  }, [slot, pSlot, pBlock, pPatch, pWords, pBackdrop, pSlider, pInserts, sorting, resizing, content])
   // What the arrows step through: the layouts and this mix's own clips (never your other mixes').
   const mixKey = useStore((s) => mixClipIds(s).join(' '))
   const lockMoment = useLockMoment(slot.locked)
@@ -276,6 +282,8 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
   const sectioned = library.clips[shown] ? sectionClip(library.clips[shown], slot.lists, extrasOf(slot, shown)) : null
   const blocks = sectioned?.blocks ?? []
   const block = selectedBlock ? blocks.find((b) => b.id === selectedBlock) : undefined
+  const gridId = canEdit && viewport === 'desktop' && block?.gridSpan !== undefined ? upOf(block) : undefined
+  const gridRect = gridId ? rects[gridId] : undefined
   // List items can be dragged among their siblings: selecting anything inside an item shows its grip. The frame reports
   // where every movable item of the focused section is.
   const itemOf = useCallback(
@@ -324,8 +332,8 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
     if (!items && useTiles.getState().slotId === slot.id) useTiles.getState().set(null, [], {})
   }, [items, slot.id])
   const trackAll = useMemo(
-    () => (movable.length || items?.group ? [...new Set([...track, ...movable.map((b) => b.id), ...(items?.group?.ids ?? [])])] : track),
-    [track, movable, items],
+    () => [...new Set([...track, ...movable.map((b) => b.id), ...(items?.group?.ids ?? []), ...(gridId ? [gridId] : [])])],
+    [track, movable, items, gridId],
   )
   const frameH = heights[shown] ?? 520
   const drafting = useMarkDraft((s) => s.draft?.slotId === slot.id)
@@ -381,7 +389,7 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
         }
         if (e.dragItem) dragHandle.current?.start(e.dragItem)
         if (e.dragMove) dragHandle.current?.move(e.dragMove)
-        if (e.dragEnd) dragHandle.current?.end(true)
+        if (e.dragEnd) dragHandle.current?.end(e.dragEnd === 'drop')
         if ('editing' in e) setTyping(!!e.editing)
         if (e.rects) setRects((r) => ({ ...r, ...e.rects }))
         if ('drag' in e) setDrawing(e.drag ?? null)
@@ -541,7 +549,8 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
 
       {/* block outlines, in page pixels: the current frame sits at 0,0 at 1:1 */}
       {/* Koati's picker: one outline that glides to whatever's under the pointer, with a chip naming it */}
-      <PickOutline rect={canEdit && !sorting && hover && hover.id !== selectedBlock ? hover.rect : null} label={hover ? partLabel(blocks.find((b) => b.id === hover.id)?.label) : ''} top={index === 0} />
+      {gridRect && (sorting?.group?.id === gridId || resizing?.blockId === block?.id) && <GridGuide rect={gridRect} />}
+      <PickOutline rect={canEdit && !sorting && !resizing && hover && hover.id !== selectedBlock ? hover.rect : null} label={hover ? partLabel(blocks.find((b) => b.id === hover.id)?.label) : ''} top={index === 0} />
       {/* Note mode snaps to the block under the pointer; a drag lets go and draws an area instead */}
       {noting && hover && !drawing && (
         <div
@@ -560,8 +569,8 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
       {canEdit && block && selRect && !sorting && (
         <>
           <PickOutline rect={selRect} picked />
-          {!typing && <SpaceHandle slot={slot} block={block} rect={selRect} />}
-          {!typing && (
+          {!typing && !resizing && <SpaceHandle slot={slot} block={block} rect={selRect} />}
+          {!typing && !resizing && (
             // Below the block, menus opening downwards, so the block stays in view while you preview looks on it.
             <div ref={blockAnchor} className="absolute z-30" style={{ left: barAt!.x, top: barAt!.y + barAt!.h, width: 0, height: 0 }}>
               <div ref={blockBar} className="absolute left-0 top-0 w-max origin-top-left pt-2.5" style={{ transform: 'scale(min(calc(1 / var(--zl)), 3.4))' }}>
@@ -572,8 +581,11 @@ export const SlotRow = memo(function SlotRow({ slot: own, index, count, guide, f
         </>
       )}
 
-      {items && rects[items.item.id] && !typing && (
-        <ItemDrag slotId={slot.id} items={items} rect={rects[items.item.id]} rects={rects} row={rowRef} pageW={W} sorting={sorting} onSort={setSorting} handle={dragHandle} />
+      {canEdit && block?.gridSpan !== undefined && selRect && gridRect && gridRect.w > 0 && !typing && !sorting && (
+        <GridResizeHandle key={`${slot.clipId}:${block.id}`} slot={slot} blockId={block.id} defaultSpan={block.gridSpan} rect={selRect} grid={gridRect} onPreview={setResizing} />
+      )}
+      {items && rects[items.item.id] && !typing && !resizing && (
+        <ItemDrag slotId={slot.id} items={items} rect={rects[items.item.id]} rects={rects} row={rowRef} pageW={W} sorting={sorting} onSort={setSorting} handle={dragHandle} grid={!!gridId} />
       )}
 
       <SectionMarks slot={slot} width={W} height={frameH} rects={rects} drawing={drawing} />
@@ -611,6 +623,7 @@ function ItemDrag({
   sorting,
   onSort,
   handle,
+  grid,
 }: {
   slotId: string
   items: DragItems
@@ -621,9 +634,12 @@ function ItemDrag({
   sorting: Sorting | null
   onSort: (s: Sorting | null) => void
   handle: React.MutableRefObject<ItemDragHandle | null>
+  grid: boolean
 }) {
   const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const state = useRef({ to: items.index, at: 0, grab: { x: 0, y: 0 }, rects, order: items.siblings.map((b) => b.id), client: { x: 0, y: 0 }, pan: null as ReturnType<typeof edgePan> | null })
+  const gripPointer = useRef<number | null>(null)
+  const gridTargets = useRef<Record<string, FrameRect> | null>(null)
   state.current.rects = rects
   const scale = () => {
     const box = row.current!.getBoundingClientRect()
@@ -640,10 +656,12 @@ function ItemDrag({
   }
   const begin = (client: { x: number; y: number }) => {
     const st = state.current
+    st.at = 0
     // The committed order, and where in the item the pointer took hold.
     st.order = items.siblings.map((b) => b.id)
     st.to = items.index
     st.client = client
+    gridTargets.current = grid ? st.rects : null
     // A wide item travels as a compact card, held at the same spot.
     const p0 = toPage(client)
     const k = Math.min(1, 360 / rect.w)
@@ -657,16 +675,15 @@ function ItemDrag({
   const over = (p: { x: number; y: number }) => {
     const st = state.current
     setGhost((g) => (g ? { ...g, x: p.x - st.grab.x, y: p.y - st.grab.y } : g))
-    // Wait for the last reflow to land before reading where things are now.
-    if (performance.now() - st.at < 120) return
-    // The order on screen right now: the committed one with the dragged item at its preview place.
-    const shown = st.order.filter((id) => id !== items.item.id)
-    shown.splice(st.to, 0, items.item.id)
+    // Grid drop targets stay put as the other blocks reflow around the preview.
+    const targets = gridTargets.current
+    if (!targets && performance.now() - st.at < 120) return
+    const shown = targets ? st.order : moveIn(st.order, items.item.id, st.to) ?? st.order
     let best: string | null = null
     let dist = Infinity
     for (const id of shown) {
-      const r = st.rects[id]
-      if (!r) continue
+      const r = (targets ?? st.rects)[id]
+      if (!r || r.w <= 0 || r.h <= 0) continue
       const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w))
       const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h))
       const d = Math.hypot(dx, dy)
@@ -675,7 +692,7 @@ function ItemDrag({
         best = id
       }
     }
-    if (!best || best === items.item.id) return
+    if (!best || (!targets && best === items.item.id)) return
     const to = shown.indexOf(best)
     if (to === st.to) return
     st.to = to
@@ -689,8 +706,11 @@ function ItemDrag({
   }
   const end = (commit: boolean) => {
     const st = state.current
-    st.pan?.stop()
+    if (!st.pan) return
+    st.pan.stop()
     st.pan = null
+    gripPointer.current = null
+    gridTargets.current = null
     const to = st.to
     setGhost(null)
     if (commit && to !== items.index) {
@@ -700,12 +720,21 @@ function ItemDrag({
     onSort(null)
   }
   // The frame starts, moves and ends a drag from the item itself (its coordinates are page pixels).
-  handle.current = {
-    start: (p) => begin(toClient(p)),
-    move: (p) => moveTo(toClient(p)),
-    end: (commit) => ghost && end(commit),
-  }
-  useEffect(() => () => state.current.pan?.stop(), [])
+  useLayoutEffect(() => {
+    handle.current = {
+      start: (p) => begin(toClient(p)),
+      move: (p) => moveTo(toClient(p)),
+      end,
+    }
+    return () => { handle.current = null }
+  })
+  useEffect(() => {
+    const drag = state.current
+    return () => {
+      drag.pan?.stop()
+      if (drag.pan) onSort(null)
+    }
+  }, [onSort])
   useEffect(() => {
     if (!sorting) return
     // Escape cancels the drag and nothing else (the selection stays where it is).
@@ -716,8 +745,13 @@ function ItemDrag({
       end(false)
     }
     window.addEventListener('keydown', esc, true)
-    return () => window.removeEventListener('keydown', esc, true)
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+    const blur = () => end(false)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', esc, true)
+      window.removeEventListener('blur', blur)
+    }
+  })
   const dragging = !!ghost
   return (
     <>
@@ -759,13 +793,26 @@ function ItemDrag({
       <div className="absolute z-30" style={{ left: rect.x, top: rect.y, width: 0, height: 0 }} data-chrome>
         <button
           type="button"
-          title={items.group ? "Drag to move it (or ⌥ + arrow keys)" : "Drag to move this item (or ⌥ + arrow keys)"}
-          aria-label="Drag to move this item"
+          title={grid ? 'Move block (drag or ⌥ + arrow keys)' : 'Move item (drag or ⌥ + arrow keys)'}
+          aria-label={grid ? 'Move block' : 'Move item'}
           onPointerDown={(e) => {
+            if (e.button !== 0 || !e.isPrimary || state.current.pan) return
             e.stopPropagation()
             e.preventDefault()
+            gripPointer.current = e.pointerId
+            e.currentTarget.setPointerCapture(e.pointerId)
             begin({ x: e.clientX, y: e.clientY })
           }}
+          onPointerMove={(e) => {
+            if (e.pointerId === gripPointer.current) moveTo({ x: e.clientX, y: e.clientY })
+          }}
+          onPointerUp={(e) => {
+            if (e.pointerId !== gripPointer.current) return
+            moveTo({ x: e.clientX, y: e.clientY })
+            end(true)
+          }}
+          onPointerCancel={(e) => { if (e.pointerId === gripPointer.current) end(false) }}
+          onLostPointerCapture={(e) => { if (e.pointerId === gripPointer.current) end(false) }}
           className={`absolute left-0 top-0 grid origin-center -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-key text-white shadow-[0_4px_12px_-4px_rgb(0_0_0/0.4)] transition-transform ${dragging ? 'cursor-grabbing' : 'cursor-grab hover:scale-110'}`}
           style={{ width: 26, height: 26, scale: 'min(calc(1 / var(--zl)), 3.4)', touchAction: 'none' }}
         >

@@ -1,4 +1,5 @@
 import { fromSavedIteration, layoutClip, recipeSchema } from '@/core/iterations'
+import { gridRemixes } from '@/core/gridRemix'
 import { byUnusual, oddness } from '@/core/directions'
 import '@/data/directions'
 import { briefOf, kindOf, patchBrief, type Brief } from '@/core/brief'
@@ -174,6 +175,8 @@ export interface State extends MixData {
   // mix
   cycle: (slotId: string, dir: 1 | -1) => void
   setClip: (slotId: string, clipId: string) => void
+  /** Apply a content-preserving grid variation as a single edit. */
+  remixGrid: (slotId: string, optionId: string) => boolean
   shuffle: () => void
   toggleLock: (slotId: string) => void
   toggleKeep: (slotId: string, key: keyof Keep) => void
@@ -548,6 +551,14 @@ export const useStore = create<State>()(
             get().showFlash(`Mixed ${n} section${n === 1 ? '' : 's'}`, { undo: true })
           },
           // Locked means hands off, including the structure: an agent can't treat its layout as a mere reference.
+          remixGrid: (slotId, optionId) => {
+            const slot = currentSlots(get()).find((s) => s.id === slotId)
+            if (!slot) return false
+            const option = gridRemixes(slot, slotClip(slot).blocks).find((x) => x.id === optionId)
+            if (!option) return false
+            updateSlot(slotId, () => option.slot)
+            return true
+          },
           toggleLock: (slotId) => updateSlot(slotId, (s) => ({ ...s, locked: !s.locked, keep: s.locked ? s.keep : { ...s.keep, layout: true } })),
           toggleKeep: (slotId, key) => updateSlot(slotId, (s) => ({ ...s, keep: { ...s.keep, [key]: !s.keep[key] } })),
           focusSlot: (slotId) =>

@@ -1,3 +1,4 @@
+import { SECTION_GRID_CSS } from '../sectionGrid'
 import { NAV_CSS } from './nav-runtime'
 
 /** Reset shared by the canvas iframes, the reference build and both exporters. */
@@ -32,7 +33,7 @@ input, select, textarea { font: inherit; color: inherit; }
    layout fits wherever it sits. Containment makes each section its own layer, so a nav's dropdown stays above the rest. */
 [data-mx-section], .mx-section { container-type: inline-size; }
 :where([data-mx-section="nav"], nav.mx-section) { position: relative; z-index: 10; }
-`
+${SECTION_GRID_CSS}`
 
 /**
  * Later layers win: a section's backdrop beats the clip's own background, and a
