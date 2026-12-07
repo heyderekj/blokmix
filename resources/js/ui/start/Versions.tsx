@@ -4,13 +4,11 @@ import type { GuideState } from '@/core/types'
 import type { StartCandidate, StartInput } from '@/core/start'
 import { startVersions, type StartVersion } from '@/core/startVersions'
 import { leanOf, noteTaste, tasteWords, type Taste } from '@/core/taste'
-import { rankThemes } from '@/core/themeRanking'
 import { skinById } from '@/core/skins'
 import type { PageScore } from '@/core/score'
 import type { PaletteVariant } from '@/core/palette'
 import { library } from '@/data/library'
 import { scoreStart } from '@/lib/start'
-import { wordsCandidates, type Heard } from '@/lib/startFromText'
 import { ColorButton } from '@/ui/color/ColorPicker'
 import { SkinPreview } from '@/ui/skins/SkinPreview'
 import { HOVER, PRESS, PRIMARY, QUIET, Score } from './parts'
@@ -29,9 +27,8 @@ type Pin = { look?: string; layout?: string }
  * Mix spins a new row; "Keep this layout" or "Keep this look" holds one half while the other changes. Open one and
  * the site starts with that page alone; the rest are remembered as passed, so the next row leans your way.
  */
-export function Versions({ input, copy, fixed, taste, onTaste, brand, onBrand, mode, onMode, busy, onOpen }: {
+export function Versions({ input, fixed, taste, onTaste, brand, onBrand, mode, onMode, busy, onOpen }: {
   input: StartInput
-  copy: Heard | null
   /** A saved style guide you started from: only the layouts vary. */
   fixed: { name: string; guide?: GuideState } | null
   taste: Taste | undefined
@@ -49,20 +46,10 @@ export function Versions({ input, copy, fixed, taste, onTaste, brand, onBrand, m
   const [keep, setKeep] = useState<StartVersion | null>(null)
   const [round, setRound] = useState(0)
   const tasteKey = JSON.stringify(taste?.events.map((e) => [e.kind, e.ref, e.traits]) ?? [])
-  const key = JSON.stringify([input, seed, odd, pin, keep?.start.id, tasteKey, copy?.lines, fixed?.name])
+  const key = JSON.stringify([input, seed, odd, pin, keep?.start.id, tasteKey, fixed?.name])
 
   const row = useMemo<StartVersion[]>(() => {
     const at = { ...input, seed }
-    // Your own words: three arrangements of them, each in a look that fits.
-    if (copy?.plan) {
-      const looks = rankThemes({ brief: input.brief, count: ROW })
-      return wordsCandidates(at, copy.plan)
-        .slice(0, ROW)
-        .map((start, i) => {
-          const look = looks[i % looks.length]
-          return { start: { ...start, guide: fixed?.guide ?? look.guide }, why: `${look.skin.name}: ${look.reason}`, theme: look.skin.id, traits: [] }
-        })
-    }
     if (fixed)
       return startVersions(at, library, { count: ROW, vary: 'layout' }).map((v) => ({ ...v, start: { ...v.start, guide: fixed.guide ?? v.start.guide }, why: `Your style guide ${fixed.name}, laid out another way.` }))
     return startVersions(at, library, { count: ROW, vary: 'both', taste, odd, pin: pin ?? undefined, keep: keep ?? undefined })
@@ -119,7 +106,7 @@ export function Versions({ input, copy, fixed, taste, onTaste, brand, onBrand, m
         <div className="min-w-0">
           <h2 className="text-[22px] font-bold tracking-tight [text-wrap:balance] sm:text-[26px]">Pick a version</h2>
           <p className="mt-1.5 max-w-2xl text-[15px] text-[#6B5F68] [text-wrap:pretty]">
-            {fixed ? `Your page in ${fixed.name}, laid out ${ROW} ways.` : copy?.plan ? 'Your words, arranged a few ways, each in a look that fits.' : 'Whole pages, each a different layout and look. Open the one you like; Mix shows more.'}
+            {fixed ? `Your page in ${fixed.name}, laid out ${ROW} ways.` : 'Whole pages, each a different layout and look. Open the one you like; Mix shows more.'}
           </p>
           {leaning && <p className="mt-1 text-[13px] text-[#6B5F68]">{leaning}</p>}
         </div>
@@ -129,7 +116,7 @@ export function Versions({ input, copy, fixed, taste, onTaste, brand, onBrand, m
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {!fixed && !copy?.plan && (
+        {!fixed && (
           <span className="flex items-center rounded-full bg-white p-1 shadow-[0_0_0_1px_rgb(23_18_26/0.08)]" role="radiogroup" aria-label="How unusual">
             {ODD.map((o) => (
               <button key={o.v} type="button" role="radio" aria-checked={odd === o.v} onClick={() => setOdd(o.v)} className={`h-8 rounded-full px-3 text-[12.5px] font-semibold ${PRESS} ${odd === o.v ? 'bg-[#17121A] text-white' : 'text-[#6B5F68]'}`}>

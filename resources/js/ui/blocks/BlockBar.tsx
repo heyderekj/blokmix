@@ -4,6 +4,8 @@ import { create } from 'zustand'
 import { Shapes, Link2, LayoutTemplate, Check, Copy, ListRestart, Minus, ChevronDown, ChevronRight, EyeOff, Eye, Smartphone, MoreHorizontal, Palette, Plus, RotateCcw, Type, Users, MessageSquarePlus, Image as ImageIcon, Smile, Database, ListPlus } from 'lucide-react'
 import type { BlockEdit, BlockInfo, BlockKind, BlockStyle, ColorRef, MobileSpacing, Slot } from '@/core/types'
 import { BLOCK_LABEL, COMPOSITE, upOf } from '@/core/blocks'
+import { isGridSpan, SECTION_GRID_COLUMNS } from '@/core/sectionGrid'
+import { Dropdown } from '@/ui/controls/Dropdown'
 import { defaultFor, effectiveEdit } from '@/core/blocks/style'
 import { variantsFor } from '@/core/blocks/variants'
 import { advise, type Advice } from '@/core/advise'
@@ -364,6 +366,11 @@ export function BlockBar({ slot, block, rect }: { slot: Slot; block: BlockInfo; 
 }
 
 
+const GRID_SPAN_OPTIONS = Array.from({ length: SECTION_GRID_COLUMNS }, (_, i) => ({
+  v: String(i + 1),
+  label: `${i + 1} of ${SECTION_GRID_COLUMNS} columns`,
+}))
+
 /**
  * How the selected block looks, in the Style panel: suggestions, its looks, its text, its color and shape, its motion,
  * and whether that's for this one or every block of its kind.
@@ -433,6 +440,22 @@ export function BlockStyleBody({ slot, block }: { slot: Slot; block: BlockInfo }
             onHover={(t) => hover(t ? { style: { ...own?.style, ...t } } : null)}
             onPick={(t) => apply({ style: t })}
           />
+        </PanelGroup>
+      )}
+      {block.gridSpan !== undefined && (
+        <PanelGroup title="Layout">
+          <div className="flex items-center justify-between gap-3 text-[12.5px] text-zinc-700">
+            <span>Desktop width</span>
+            <Dropdown
+              label="Desktop width"
+              value={String(isGridSpan(own?.gridSpan) ? own.gridSpan : block.gridSpan)}
+              options={GRID_SPAN_OPTIONS}
+              onChange={(value) => {
+                const span = Number(value)
+                apply({ gridSpan: span === block.gridSpan ? undefined : span })
+              }}
+            />
+          </div>
         </PanelGroup>
       )}
       <PanelGroup title="Color and shape">

@@ -54,6 +54,22 @@
           "required": [
             "rows"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "grid": {
+              "minItems": 1,
+              "maxItems": 40,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema5"
+              }
+            }
+          },
+          "required": [
+            "grid"
+          ]
         }
       ]
     },
@@ -62,7 +78,7 @@
       "maxItems": 12,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema4"
+        "$ref": "#/$defs/__schema7"
       }
     }
   },
@@ -92,13 +108,7 @@
           "$ref": "#/$defs/__schema3"
         },
         "kind": {
-          "type": "string",
-          "enum": [
-            "heading",
-            "text",
-            "badge",
-            "button"
-          ]
+          "$ref": "#/$defs/__schema4"
         }
       },
       "required": [
@@ -111,6 +121,63 @@
       "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,45}$"
     },
     "__schema4": {
+      "type": "string",
+      "enum": [
+        "heading",
+        "text",
+        "badge",
+        "button"
+      ]
+    },
+    "__schema5": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "kind": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "span": {
+              "$ref": "#/$defs/__schema6"
+            }
+          },
+          "required": [
+            "field",
+            "kind",
+            "span"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "image"
+            },
+            "media": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "span": {
+              "$ref": "#/$defs/__schema6"
+            }
+          },
+          "required": [
+            "kind",
+            "media",
+            "span"
+          ]
+        }
+      ]
+    },
+    "__schema6": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "__schema7": {
       "oneOf": [
         {
           "type": "object",
@@ -127,7 +194,7 @@
               "maxItems": 12,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema5"
+                "$ref": "#/$defs/__schema8"
               }
             }
           },
@@ -151,10 +218,10 @@
               "type": "array",
               "prefixItems": [
                 {
-                  "$ref": "#/$defs/__schema5"
+                  "$ref": "#/$defs/__schema8"
                 },
                 {
-                  "$ref": "#/$defs/__schema5"
+                  "$ref": "#/$defs/__schema8"
                 }
               ],
               "items": false,
@@ -191,7 +258,7 @@
         }
       ]
     },
-    "__schema5": {
+    "__schema8": {
       "type": "object",
       "properties": {
         "label": {
@@ -217,10 +284,10 @@
             "type": "object",
             "properties": {
               "fill": {
-                "$ref": "#/$defs/__schema6"
+                "$ref": "#/$defs/__schema9"
               },
               "ink": {
-                "$ref": "#/$defs/__schema6"
+                "$ref": "#/$defs/__schema9"
               },
               "radius": {
                 "type": "string",
@@ -259,7 +326,7 @@
         "words"
       ]
     },
-    "__schema6": {
+    "__schema9": {
       "type": "string",
       "enum": [
         "primary",

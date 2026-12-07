@@ -6,6 +6,7 @@ import { choose, resolveGuide } from './guide'
 import { hash, stableStringify } from './hash'
 import { parseHtml } from './html/parse'
 import { allSlots, updateSlotIn } from './site'
+import { SECTION_GRID_COLUMNS } from './sectionGrid'
 import { DEFAULT_KEEP, PLACEHOLDER_STYLES, SECTION_TYPES, type Library, type MixSnapshot, type SpaceStep, type Slot } from './types'
 
 const field = z
@@ -35,10 +36,19 @@ const control = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('range'), label, block: z.string().regex(/^b\d+$/) }),
 ])
 const cell = z.object({ field, kind: z.enum(['heading', 'text', 'badge', 'button']) })
+const span = z.number().int().min(1).max(SECTION_GRID_COLUMNS)
+const gridCell = z.union([
+  cell.extend({ span }),
+  z.object({ kind: z.literal('image'), media: field, span }),
+])
 export const recipeSchema = z.object({
   type: z.enum(SECTION_TYPES),
   title: label,
-  layout: z.union([z.object({ clip: label }), z.object({ rows: z.array(z.array(cell).min(1).max(6)).min(1).max(20) })]),
+  layout: z.union([
+    z.object({ clip: label }),
+    z.object({ rows: z.array(z.array(cell).min(1).max(6)).min(1).max(20) }),
+    z.object({ grid: z.array(gridCell).min(1).max(40) }),
+  ]),
   controls: z.array(control).max(12).default([]),
 })
 // PHP array casts serialize empty nested maps as []. Rebuild only the named record fields.
@@ -104,7 +114,10 @@ export function layoutClip(recipe: Recipe, lib: Library) {
     if (!clip || clip.type !== type || clip.origin !== 'layout') throw Error('Choose an available layout for this section.')
     return clip
   }
-  const fields = layout.rows.flat().map((c) => c.field)
+  const cells = 'grid' in layout ? layout.grid : layout.rows.flat()
+  const fields = cells.flatMap((c) => 'field' in c ? [c.field] : [])
+  const media = cells.flatMap((c) => 'media' in c ? [c.media] : [])
+  if (new Set(media).size !== media.length) throw Error('Each picture needs a unique name.')
   if (new Set(fields).size !== fields.length || fields.some((f) => !FIELD_SCHEMA[type].includes(f)))
     throw Error('Each layout field must be unique and belong to the section type.')
   const fingerprint = stableStringify(recipe)
@@ -117,36 +130,19 @@ export function layoutClip(recipe: Recipe, lib: Library) {
   const root = 'mx-' + id.replace('.', '-')
   const tags = { heading: 'h2', text: 'p', badge: 'span', button: 'a' }
   const classes = { heading: 'heading', text: 'lead', button: 'btn primary', badge: 'eyebrow' }
-  const rows = layout.rows
-    .map(
-      (row) =>
-        '<div class="ai-row" data-mx-block="card">' +
-        row
-          .map((c) => {
-            const tag = tags[c.kind]
-            return (
-              '<' +
-              tag +
-              ' class="' +
-              classes[c.kind] +
-              '"' +
-              (tag === 'a' ? ' href="#"' : '') +
-              ' data-mx-block="' +
-              c.kind +
-              '" data-mx-field="' +
-              c.field +
-              '">' +
-              c.field +
-              '</' +
-              tag +
-              '>'
-            )
-          })
-          .join('') +
-        '</div>',
-    )
-    .join('')
-  const html = '<section class="' + root + '" data-mx-section="' + type + '"><div class="container">' + rows + '</div></section>'
+  const renderCell = (c: z.infer<typeof cell> | z.infer<typeof gridCell>) => {
+    const width = 'span' in c ? ` data-grid-span="${c.span}"` : ''
+    if (c.kind === 'image') {
+      return `<div class="media" data-mx-block="image" data-mx-media="${c.media}" data-mx-ratio="3/2" aria-hidden="true"${width}><svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 100 100M100 0 0 100"/></svg></div>`
+    }
+    const tag = tags[c.kind]
+    const href = tag === 'a' ? ' href="#"' : ''
+    return `<${tag} class="${classes[c.kind]}"${href} data-mx-block="${c.kind}" data-mx-field="${c.field}"${width}>${c.field}</${tag}>`
+  }
+  const contents = 'grid' in layout
+    ? `<div data-section-grid data-mx-group="Section layout">${layout.grid.map(renderCell).join('')}</div>`
+    : layout.rows.map((row) => `<div class="ai-row" data-mx-block="card">${row.map(renderCell).join('')}</div>`).join('')
+  const html = `<section class="${root}" data-mx-section="${type}"><div class="container">${contents}</div></section>`
   const base = lib.clips[lib.layoutsByType[type][0]]
   const clip = {
     ...base,
@@ -163,6 +159,11 @@ export function layoutClip(recipe: Recipe, lib: Library) {
 .${root} .ai-row {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;align-items:center;gap:var(--mx-space-4)}
 .${root} .heading {font:inherit;font-family:var(--mx-font-display);font-weight:var(--mx-type-display-weight);font-size:var(--mx-text-3xl)}
 .${root} .btn {width:fit-content;padding:var(--mx-space-2) var(--mx-space-4);border-radius:var(--mx-radius-md);background:var(--mx-color-primary);color:var(--mx-color-on-primary)}
+${'grid' in layout ? `
+.${root} .media {position:relative;overflow:hidden;aspect-ratio:3/2;background:var(--mx-color-surface);border-radius:var(--mx-radius-lg)}
+.${root} .x {position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--mx-color-border);stroke-width:var(--mx-stroke)}
+.${root} .x path {vector-effect:non-scaling-stroke}
+` : ''}
 @container (max-width:600px){.${root} .ai-row{grid-auto-flow:row}}`,
     motionCss: null,
     slider: undefined,

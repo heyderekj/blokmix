@@ -491,6 +491,8 @@ export interface BlockInfo {
   role?: GroupRole
   /** Lists laid out on the layout grid (`.grid`), so their columns can change. */
   grid?: boolean
+  /** Authored column span, for direct children of a section grid. */
+  gridSpan?: number
   /** People-facing name: "Features · Plan 2 · Button". Selectors are never shown. */
   label: string
   /** The copy field on (or inside) this block, if any. */
@@ -671,6 +673,8 @@ export interface BlockEdit {
   /** Links and buttons: where they lead (absent = from their words, else nowhere). */
   link?: LinkTarget
   hidden?: boolean
+  /** Desktop column span inside a section grid. The phone layout flows in reading order. */
+  gridSpan?: number
   /** A group or card: the order of what's directly in it, by id (a row's buttons, a header's eyebrow and heading). */
   order?: string[]
   /** Phone widths (≤760px) only: spacing and hiding that differ from desktop. */

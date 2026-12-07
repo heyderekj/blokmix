@@ -5,6 +5,8 @@ import { create } from 'zustand'
 import type { GuideState } from '@/core/types'
 import type { StartCandidate, StartInput } from '@/core/start'
 import { WIREFRAME } from '@/core/skins'
+import type { Goal } from '@/core/brief'
+import { preferredStartActions } from '@/core/jev/startMaterial'
 import { becauseLines, changedSection, emptyStart, startView, type StartState, type StartView } from '@/core/startFlow'
 import { rankThemes } from '@/core/themeRanking'
 import { emptyGuide } from '@/core/guide'
@@ -14,11 +16,13 @@ import type { Taste } from '@/core/taste'
 import type { Starter } from '@/core/starters'
 import { starters } from '@/data/library'
 import { jevOn } from '@/lib/jev'
-import type { Heard } from '@/lib/startFromText'
+import { firstWordsDraft, type Heard } from '@/lib/startFromText'
+import type { Asset } from '@/lib/assets'
 import { GuideOption, StarterOption, useDisplayFonts, type GuideChoice } from './StartFrom'
 import { HOVER, PRESS, PRIMARY, QUIET } from './parts'
 import { Describe } from './Describe'
 import { LivePreview } from './LivePreview'
+import { StartPhotos } from './StartPhotos'
 import { Versions } from './Versions'
 
 /** Whether the guided start is showing over the board (the browser-only mix opens on it the first time). */
@@ -26,9 +30,8 @@ export const useStartFlow = create<{ open: boolean }>()(() => ({ open: false }))
 
 /**
  * New site, in two screens. Describe it: a sentence with blanks, rows for what it understood, and the real page beside
- * them from the first blank, which follows every change and says why. Then pick a version: whole pages that differ in
- * layout and look. The one you open is the site, on its own; the rest are remembered as passed. Nothing here is
- * written for you.
+ * them from the first blank, which follows every change and says why. Pasted copy opens as a single editable page.
+ * A description can still open the layout and theme explorer.
  */
 export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClose, busy }: {
   /** The answers, the row shown, and the one opened (its words carry what you showed you like, `content.taste`). */
@@ -65,8 +68,15 @@ export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClo
 
   const describing = s.step === 'describe'
   const brief = v.brief
-  const name = v.name || 'Your site'
   const copy = s.copy?.mode === 'paste' ? (s.copy as Heard) : null
+  const name = v.name || copy?.name || 'Your site'
+  const [choosingFor, setChoosingFor] = useState<Heard | null>(null)
+  const [photos, setPhotos] = useState<Asset[]>([])
+  const [readingPhotos, setReadingPhotos] = useState(false)
+  const photoIds = useMemo(() => photos.map((photo) => photo.id), [photos])
+  const goals = preferredStartActions(copy?.actions ?? [])
+  const hasGoal = s.mine.includes('goal') || !!s.brief.goals?.length || !!s.brief.mainActionTyped
+  const chooseGoal = choosingFor !== null && choosingFor === copy && !hasGoal
   // While describing, the page is drawn in the look that fits best so far.
   const theme = useMemo(() => {
     const guide = { ...emptyGuide(), mode, ...(brand ? { brand: { color: brand, variant } } : {}) }
@@ -105,6 +115,15 @@ export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClo
     onDone({ ...input }, row.map((x) => (x.id === chosen.id ? withTaste : x)), chosen.id)
   }
 
+  const editFirstPage = (goal?: Goal) => {
+    if (!copy?.plan) return toStep('versions')
+    if (!goal && !hasGoal && goals.length > 1) return setChoosingFor(copy)
+    const firstGoal = goal ?? (!hasGoal && goals.length === 1 ? goals[0].goal : undefined)
+    const draftInput = firstGoal ? { ...input, brief: { ...input.brief, goals: [firstGoal] } } : input
+    const draft = firstWordsDraft(draftInput, copy.plan, { actions: copy.actions, guide: fixed?.guide, photos: photoIds })
+    onDone(draftInput, [draft], draft.id)
+  }
+
   const dialog = useRef<HTMLDivElement>(null)
   // Focus comes into the window as it opens, unless a field inside it (the first blank) already has it.
   useEffect(() => {
@@ -137,7 +156,10 @@ export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClo
           <div className={describing ? 'col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-contain lg:contents' : 'contents'}>
             <main className="col-start-1 row-start-1 min-w-0 overflow-y-auto overscroll-contain px-5 py-6 sm:px-7">
               {describing ? (
-                <Describe s={s} v={v} setS={setS} jev={jev} onReading={setReading} />
+                <>
+                  <Describe s={s} v={v} setS={setS} jev={jev} onReading={setReading} />
+                  {copy?.plan && <StartPhotos photos={photos} onPhotos={setPhotos} busy={readingPhotos} onBusy={setReadingPhotos} />}
+                </>
               ) : (
                 <>
                   <button type="button" onClick={() => toStep('describe')} className={`mb-5 flex w-full min-w-0 items-center gap-3 rounded-xl bg-white/80 px-3.5 py-2 text-left shadow-[0_0_0_1px_rgb(23_18_26/0.06)] ${PRESS} active:scale-[0.99]`}>
@@ -147,7 +169,6 @@ export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClo
                   </button>
                   <Versions
                     input={input}
-                    copy={copy}
                     fixed={fixed}
                     taste={taste}
                     onTaste={setTaste}
@@ -164,16 +185,29 @@ export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClo
             {describing && (
               <aside className="mx-5 mb-5 min-w-0 rounded-2xl border border-zinc-950/[0.06] p-4 sm:mx-7 sm:p-5 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:m-0 lg:block lg:overflow-y-auto lg:rounded-none lg:border-0 lg:border-l lg:p-6" style={{ backgroundImage: 'radial-gradient(#E4D9DF 1.1px, transparent 1.2px)', backgroundSize: '22px 22px' }}>
                 <div className="sticky top-0">
-                  <LivePreview input={input} plan={copy?.plan} focus={because.focus} lines={because.lines} reading={reading} />
+                  <LivePreview input={input} plan={copy?.plan} actions={copy?.actions} guide={fixed?.guide} photos={photoIds} focus={because.focus} lines={because.lines} reading={reading} />
                 </div>
               </aside>
             )}
           </div>
 
-          {describing && (
+          {describing && (chooseGoal ? (
+            <footer className="col-start-1 row-start-2 border-t border-zinc-950/[0.06] bg-[#FBF8F9] px-5 py-3 sm:px-7 sm:py-4">
+              <h2 className="mb-2 text-[14px] font-semibold">What should visitors do first?</h2>
+              <div className="flex flex-wrap gap-2">
+                {goals.map((action, i) => (
+                  <button key={action.goal} type="button" autoFocus={i === 0} disabled={busy || readingPhotos} onClick={() => editFirstPage(action.goal)} className={QUIET}>
+                    {action.label}
+                  </button>
+                ))}
+                <button type="button" disabled={busy} onClick={() => setChoosingFor(null)} className={QUIET}>Back</button>
+              </div>
+            </footer>
+          ) : (
             <StartFrom
-              busy={reading}
-              onNext={() => toStep('versions')}
+              busy={reading || readingPhotos || busy}
+              onNext={copy?.plan ? () => editFirstPage() : () => toStep('versions')}
+              nextLabel={copy?.plan ? 'Edit my page' : 'Show me versions'}
               guides={guides}
               fixed={fixed}
               onBlank={() => onBlank(name)}
@@ -181,20 +215,19 @@ export function StartGuide({ onDone, onBlank, onStarter, onImport, guides, onClo
               onImport={onImport}
               onGuide={(g) => (setFixed(g), setS((x) => ({ ...x, fixedGuide: !!g })))}
             />
-          )}
+          ))}
         </div>
       </div>
     </div>
   )
 }
 
-function AskActions({ busy, onNext, onSkip, children, className = '' }: { busy?: boolean; onNext: () => void; onSkip?: () => void; children?: ReactNode; className?: string }) {
+function AskActions({ busy, onNext, nextLabel, children, className = '' }: { busy?: boolean; onNext: () => void; nextLabel: string; children?: ReactNode; className?: string }) {
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <button type="button" disabled={busy} onClick={onNext} className={PRIMARY}>
-        Show me versions <ArrowRight size={16} />
+        {nextLabel} <ArrowRight size={16} />
       </button>
-      {onSkip && <button type="button" onClick={onSkip} className={QUIET}>Skip</button>}
       {children}
       {busy && <span className="text-[13px] text-[#6B5F68] motion-safe:animate-pulse">Reading…</span>}
     </div>
@@ -204,9 +237,10 @@ function AskActions({ busy, onNext, onSkip, children, className = '' }: { busy?:
 type StartSource = 'starter' | 'guide' | 'blank' | 'file'
 
 /** The first step's footer, with Next and the alternative ways to start. */
-function StartFrom({ busy, onNext, guides, fixed, onBlank, onStarter, onImport, onGuide }: {
+function StartFrom({ busy, onNext, nextLabel, guides, fixed, onBlank, onStarter, onImport, onGuide }: {
   busy?: boolean
   onNext: () => void
+  nextLabel: string
   guides?: GuideChoice[] | null
   fixed: { name: string; guide?: GuideState } | null
   onBlank: () => void
@@ -233,7 +267,7 @@ function StartFrom({ busy, onNext, guides, fixed, onBlank, onStarter, onImport, 
 
   return (
     <footer className="col-start-1 row-start-2 flex min-w-0 flex-col gap-2 border-t border-zinc-950/[0.06] bg-[#FBF8F9] px-5 py-3 sm:px-7 sm:py-4">
-      <AskActions busy={busy} onNext={onNext} className="flex-wrap">
+      <AskActions busy={busy} onNext={onNext} nextLabel={nextLabel} className="flex-wrap">
         {!fixed && (
           <Dropdown label="Start from" options={sources} onChange={chooseSource} placement="above" className="btn-quiet h-11 rounded-full! px-4 text-[14px] font-semibold" />
         )}

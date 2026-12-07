@@ -240,7 +240,7 @@ const GOAL_HINTS: [Goal, RegExp][] = [
   ['calls', /\b(calls?|consultations?|demo)\b/i],
   ['subscribers', /\b(subscrib\w*|newsletter|readers)\b/i],
   ['showWork', /\b(portfolio|my work|projects|case studies)\b/i],
-  ['hire', /\b(hire|hiring me|freelanc\w*|available for)\b/i],
+  ['hire', /\b(hire|hiring me|freelanc\w*|available for|(?:request|inquire about|enquire about)\s+(?:(?:a|an|the)\s+)?commission)\b/i],
   ['visit', /\b(visit|hours|opening|come by|find us|location|walk-?ins?)\b/i],
   ['tickets', /\b(tickets?|rsvp)\b/i],
   ['donate', /\b(donat\w+|fundrais\w*|support us)\b/i],

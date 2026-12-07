@@ -1,5 +1,5 @@
 import { suggestLink, siteScope } from './links'
-import type { BlockEdit, Library, LinkTarget, ProjectContent, SectionType, Site } from './types'
+import type { BlockEdit, Library, LinkTarget, ProjectContent, SectionType, Site, Slot } from './types'
 
 const NAV_LABEL: Partial<Record<SectionType, string>> = {
   features: 'Features', content: 'Our story', gallery: 'Gallery', pricing: 'Pricing',
@@ -9,7 +9,7 @@ const NAV_LABEL: Partial<Record<SectionType, string>> = {
 const ACTION_SECTIONS: SectionType[] = ['contact', 'cta', 'pricing', 'features']
 
 /** Start with links that have destinations in this draft. Each layout can offer different sections. */
-export function navForStart(site: Site, content: ProjectContent, lib: Library): { site: Site; content: ProjectContent } {
+export function navForStart(site: Site, content: ProjectContent, lib: Library, sectionLabel?: (slot: Slot) => string | undefined): { site: Site; content: ProjectContent } {
   const nav = site.shared.nav
   const home = site.pages.find((page) => page.path === '/')
   const clip = nav && lib.clips[nav.clipId]
@@ -19,7 +19,7 @@ export function navForStart(site: Site, content: ProjectContent, lib: Library): 
   const fields = { ...content.fields.nav }
   const links: { label: string; target: LinkTarget }[] = []
   for (const slot of home.slots) {
-    const label = NAV_LABEL[slot.type]
+    const label = NAV_LABEL[slot.type] ? sectionLabel?.(slot) || NAV_LABEL[slot.type] : undefined
     if (label && !links.some((entry) => entry.label === label)) links.push({ label, target: { to: 'section', slotId: slot.id } })
   }
   for (const page of site.pages) {

@@ -2,6 +2,7 @@ import { blockTextStyle, resolveTextStyles, textDecl, type TextStyleEdits } from
 import type { BlockEdit, BlockInfo, BlockKind, BlockStyle, ColorRef, ComponentDefault, SectionSpace, SectionSpacing, SlotEdits } from '../types'
 import { TOKEN_KEYS } from '../types'
 import { findVariant } from './variants'
+import { isGridSpan } from '../sectionGrid'
 
 const COLOR_TOKENS = new Set(TOKEN_KEYS.filter((k) => k.startsWith('color.')).map((k) => k.slice(6)))
 
@@ -78,6 +79,7 @@ export function effectiveEdit(edit: BlockEdit | undefined, def: ComponentDefault
     icon: edit?.icon,
     link: edit?.link,
     hidden: edit?.hidden,
+    gridSpan: edit?.gridSpan,
     mobile: edit?.mobile,
   }
 }
@@ -158,6 +160,7 @@ export function blockCss(i: BlockCssInput): string {
     if (!e && !ts) continue
     const decl: string[] = []
     if (e?.hidden) decl.push('display: none;')
+    if (b.gridSpan !== undefined && isGridSpan(e?.gridSpan)) decl.push(`--mx-grid-span: ${e.gridSpan};`)
     const s = e?.style
     const f = s?.fill ? colorCss(s.fill) : null
     const k = s?.ink ? colorCss(s.ink) : null
