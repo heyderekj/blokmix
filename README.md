@@ -4,7 +4,7 @@
 
 Blokmix is a visual workspace for designing websites. Try layouts from the library or capture sections from sites you like. Your copy, colors, and type stay in place as you explore different layouts.
 
-[Visit blokmix.com](https://blokmix.com)
+Blokmix is offline. See the [restart runbook](docs/restart.md) for the production setup and recovery steps.
 
 ## How it works
 
