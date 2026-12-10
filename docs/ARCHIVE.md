@@ -111,6 +111,11 @@ In early December Derek reconsidered what Blokmix should be:
 - **Undecided**: building the fun builder on Laravel Rust (public beta 0.x, December 2026) as a local app layer,
   possibly desktop through the community `laravel-rust-tauri` crate, versus web-first at blok.page.
 
+**Decision, December 10**: pause, with nothing shut down or deleted (services, domains and branches all stay as
+listed above). The likeliest way back is smaller than the full app: a simple capture tool (references and a brand
+kit from sites a client likes) as a standalone sister app to Koati, the way ReviseMy is. The capture extension
+(`extension/`) and the site-library engine are the parts to start from.
+
 Much of the fun-builder idea already exists in this codebase and could be lifted out: the reel
 (`core/reel.ts`, `ui/motion/reel.ts`), the dot matrix (`ui/panels/guide/DotMatrix.tsx`), themes and directions,
 locking, the capture engine and the exporters.
