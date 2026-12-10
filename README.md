@@ -4,7 +4,7 @@
 
 Blokmix is a visual workspace for designing websites. Try layouts from the library or capture sections from sites you like. Your copy, colors, and type stay in place as you explore different layouts.
 
-Blokmix is offline. See the [restart runbook](docs/restart.md) for the production setup and recovery steps.
+Blokmix is paused and offline. Start with the [archive](docs/ARCHIVE.md) (what it was, where everything lives, what was left open), then the [restart runbook](docs/restart.md).
 
 ## How it works
 

@@ -33,7 +33,7 @@ Laravel 13 + Inertia 3 sit at the repo root around the same `resources/js`. The 
   edits survive a reload. `/local` is the browser-only mix (the Vite-only app's), which the index can
   copy to the server ("Save to your mixes").
 - `/api/*` skips Laravel's TrimStrings and ConvertEmptyStringsToNull: words are saved exactly as written.
-- Laravel Cloud production is stopped, and Push to Deploy is off. See the
+- Paused December 2026: read [docs/ARCHIVE.md](docs/ARCHIVE.md) first. Laravel Cloud production is stopped, and Push to Deploy is off. See the
   [restart runbook](docs/restart.md) for the Laravel, Cloudflare, database, and uploads setup.
 - Accounts (Fortify: sign up, sign in, sign out; Inertia pages in `pages/auth/`). Sign-up is open. Password reset
   emails go through Resend (Cloud's Email resource, sender hello@notifications.blokmix.com; DNS on Cloudflare). The board takes your account's name for marks and versions.
